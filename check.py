@@ -49,7 +49,7 @@ def fetch_events():
     ]
 
 
-def push(title, message, click=None, priority="high"):
+def push(title, message, click=None, priority="urgent"):
     print(f"PUSH: {title} | {message}")
     if not NTFY_TOPIC:
         print("  (NTFY_TOPIC nicht gesetzt – nur Ausgabe)")
@@ -84,13 +84,12 @@ def main():
 
     if first_run:
         push("Bücherbabys-Wächter aktiv",
-             f"Überwachung läuft. Aktuell {len(events)} Termine in Nippes online.", BASE + "?s=bücherbabys",
-             priority="default")
+             f"Überwachung läuft. Aktuell {len(events)} Termine in Nippes online.", BASE + "?s=bücherbabys")
     else:
         for e in sorted(events, key=lambda e: e["start"]):
             old = seen.get(e["id"])
             if old is None:
-                push("Neuer Bücherbabys-Termin!", fmt(e), e.get("link"), priority="urgent")
+                push("Neuer Bücherbabys-Termin!", fmt(e), e.get("link"))
             elif old == "red" and current[e["id"]] != "red":
                 push("Bücherbabys: Platz frei geworden!", fmt(e), e.get("link"))
 
