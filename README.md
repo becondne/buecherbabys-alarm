@@ -9,6 +9,12 @@ ist oder ein ausgebuchter Termin wieder frei wird.
 2. Settings → Secrets and variables → Actions → Secret `NTFY_TOPIC` mit diesem Namen anlegen.
 3. Actions → „Bücherbabys-Check“ → „Run workflow“: auf dem Handy kommt „Bücherbabys-Wächter aktiv“.
 
+## Anmelde-Knopf testen
+Pushes zu neuen oder frei gewordenen Terminen haben einen Knopf **„Jetzt anmelden“**, der die Terminseite öffnet.
+Zum Ausprobieren: Actions → „Bücherbabys-Check“ → „Run workflow“ → Häkchen bei
+„Nur Testnachricht mit Anmelde-Knopf schicken“ → „Run workflow“. Es kommt eine Nachricht „TEST: …“,
+`seen.json` und `status.json` bleiben unverändert.
+
 ## Pünktlich alle 5 Minuten (cron-job.org)
 GitHub startet geplante Workflows stark verzögert (real oft nur ca. 1x pro Stunde). Deshalb stößt ein
 externer Cron-Dienst den Workflow an. Der GitHub-Zeitplan bleibt als Rückfallebene aktiv; doppelte

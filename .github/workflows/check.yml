@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "*/10 5-21 * * *"   # UTC: Winter ca. 6–23 Uhr, Sommer ca. 7–24 Uhr deutscher Zeit; GitHub drosselt stark (real oft nur 1x/Std.)
   workflow_dispatch:            # manuell startbar ("Run workflow")
+    inputs:
+      test_push:
+        description: "Nur Testnachricht mit Anmelde-Knopf schicken"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -18,6 +23,7 @@ jobs:
       - run: python3 check.py
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          TEST_PUSH: ${{ inputs.test_push }}
       - name: Stand merken
         if: always()   # auch nach Fehler, damit der Fehlerzähler in status.json erhalten bleibt
         run: |

@@ -57,7 +57,8 @@ def fetch_events():
     ]
 
 
-def push(title, message, click=None, priority="urgent"):
+def push(title, message, click=None, priority="urgent", button=None):
+    """button: Beschriftung eines Aktionsknopfs in der Benachrichtigung, der `click` öffnet."""
     print(f"PUSH: {title} | {message}")
     if not NTFY_TOPIC:
         print("  (NTFY_TOPIC nicht gesetzt – nur Ausgabe)")
@@ -71,6 +72,8 @@ def push(title, message, click=None, priority="urgent"):
             "Priority": priority,
             "Tags": "baby,books",
             **({"Click": click} if click else {}),
+            # ntfy-Aktionsknopf: öffnet die Terminseite direkt (Header muss ASCII sein)
+            **({"Actions": f"view, {button}, {click}, clear=true"} if button and click else {}),
         },
     )
     urllib.request.urlopen(req, timeout=30).read()
@@ -120,9 +123,9 @@ def check():
         for e in sorted(events, key=lambda e: e["start"]):
             old = seen.get(str(e["id"]))
             if old is None:
-                push("Neuer Bücherbabys-Termin!", fmt(e), e.get("link"))
+                push("Neuer Bücherbabys-Termin!", fmt(e), e.get("link"), button="Jetzt anmelden")
             elif old["status"] == "red" and current[str(e["id"])]["status"] != "red":
-                push("Bücherbabys: Platz frei geworden!", fmt(e), e.get("link"))
+                push("Bücherbabys: Platz frei geworden!", fmt(e), e.get("link"), button="Jetzt anmelden")
 
     # Termine, die nur gerade fehlen (Seite liefert kurz unvollständig), aber noch in der Zukunft
     # liegen, behalten -> sonst käme beim Wiederauftauchen ein falscher "Neuer Termin"-Alarm.
@@ -134,7 +137,20 @@ def check():
     save_json(STATE_FILE, current)
 
 
+def test_push():
+    """Manuell ausgelöste Testnachricht, um den Anmelde-Knopf auf dem Handy auszuprobieren."""
+    events = fetch_events()
+    e = sorted(events, key=lambda e: e["start"])[0] if events else None
+    link = e.get("link") if e else START_LINK
+    push("TEST: Neuer Bücherbabys-Termin!",
+         "Nur ein Test des Anmelde-Knopfs" + (f" ({fmt(e)})" if e else "") + ". Bitte nicht anmelden.",
+         link, button="Jetzt anmelden")
+
+
 def main():
+    if os.environ.get("TEST_PUSH") == "true":
+        test_push()
+        return
     status = load_json(STATUS_FILE, {})
     # Lebenszeichen: ändert sich einmal im Monat -> monatlicher Commit, damit GitHub
     # den geplanten Workflow nicht nach 60 Tagen ohne Aktivität abschaltet.
