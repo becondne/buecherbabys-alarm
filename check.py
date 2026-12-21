@@ -137,19 +137,21 @@ def check():
     save_json(STATE_FILE, current)
 
 
-def test_push():
-    """Manuell ausgelöste Testnachricht, um den Anmelde-Knopf auf dem Handy auszuprobieren."""
+def test_push(with_button=True):
+    """Manuell ausgelöste Testnachricht, um Push und Anmelde-Knopf auf dem Handy auszuprobieren."""
     events = fetch_events()
     e = sorted(events, key=lambda e: e["start"])[0] if events else None
     link = e.get("link") if e else START_LINK
     push("TEST: Neuer Bücherbabys-Termin!",
-         "Nur ein Test des Anmelde-Knopfs" + (f" ({fmt(e)})" if e else "") + ". Bitte nicht anmelden.",
-         link, button="Jetzt anmelden")
+         ("Test mit Anmelde-Knopf" if with_button else "Test ohne Knopf")
+         + (f" ({fmt(e)})" if e else "") + ". Bitte nicht anmelden.",
+         link, button="Jetzt anmelden" if with_button else None)
 
 
 def main():
-    if os.environ.get("TEST_PUSH") == "true":
-        test_push()
+    test = os.environ.get("TEST_PUSH", "")
+    if test in ("true", "mit Knopf", "ohne Knopf"):
+        test_push(with_button=(test != "ohne Knopf"))
         return
     status = load_json(STATUS_FILE, {})
     # Lebenszeichen: ändert sich einmal im Monat -> monatlicher Commit, damit GitHub

@@ -6,9 +6,10 @@ on:
   workflow_dispatch:            # manuell startbar ("Run workflow")
     inputs:
       test_push:
-        description: "Nur Testnachricht mit Anmelde-Knopf schicken"
-        type: boolean
-        default: false
+        description: "Nur Testnachricht schicken (Stand bleibt unverändert)"
+        type: choice
+        options: ["nein", "mit Knopf", "ohne Knopf"]
+        default: "nein"
 
 permissions:
   contents: write

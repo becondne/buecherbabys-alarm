@@ -11,8 +11,8 @@ ist oder ein ausgebuchter Termin wieder frei wird.
 
 ## Anmelde-Knopf testen
 Pushes zu neuen oder frei gewordenen Terminen haben einen Knopf **„Jetzt anmelden“**, der die Terminseite öffnet.
-Zum Ausprobieren: Actions → „Bücherbabys-Check“ → „Run workflow“ → Häkchen bei
-„Nur Testnachricht mit Anmelde-Knopf schicken“ → „Run workflow“. Es kommt eine Nachricht „TEST: …“,
+Zum Ausprobieren: Actions → „Bücherbabys-Check“ → „Run workflow“ → bei
+„Nur Testnachricht schicken“ „mit Knopf“ oder „ohne Knopf“ wählen → „Run workflow“. Es kommt eine Nachricht „TEST: …“,
 `seen.json` und `status.json` bleiben unverändert.
 
 ## Pünktlich alle 5 Minuten (cron-job.org)
