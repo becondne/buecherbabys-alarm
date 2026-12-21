@@ -2,7 +2,7 @@ name: Bücherbabys-Check
 
 on:
   schedule:
-    - cron: "*/10 5-21 * * *"   # alle 10 Min. von 6–22 Uhr (UTC+1); GitHub verzögert oft ein paar Minuten
+    - cron: "*/10 5-21 * * *"   # UTC: Winter ca. 6–23 Uhr, Sommer ca. 7–24 Uhr deutscher Zeit; GitHub drosselt stark (real oft nur 1x/Std.)
   workflow_dispatch:            # manuell startbar ("Run workflow")
 
 permissions:
@@ -19,8 +19,9 @@ jobs:
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
       - name: Stand merken
+        if: always()   # auch nach Fehler, damit der Fehlerzähler in status.json erhalten bleibt
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add seen.json
+          git add seen.json status.json
           git diff --cached --quiet || (git commit -m "Stand aktualisiert" && git push)

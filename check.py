@@ -5,6 +5,7 @@ Nur Standardbibliothek, kein pip install nötig.
 Konfiguration über Umgebungsvariablen:
   NTFY_TOPIC  (Pflicht)  geheimer Topic-Name, z.B. "buecherbabys-nippes-x7k2q9"
   STATE_FILE  (optional) Pfad zur Merkdatei, Standard: seen.json neben dem Skript
+  STATUS_FILE (optional) Pfad zur Statusdatei (Fehlerzähler, Lebenszeichen), Standard: status.json
 """
 import datetime as dt
 import http.cookiejar
@@ -19,7 +20,11 @@ BASE = "https://stadt-koeln.easy2book.de/"
 LOCATION_ID = 19          # Stadtteilbibliothek Nippes
 KEYWORD = "bücherbaby"    # findet auch "Bücherbabies" über die Beschreibung
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
-STATE_FILE = os.environ.get("STATE_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "seen.json")
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATE_FILE = os.environ.get("STATE_FILE") or os.path.join(HERE, "seen.json")
+STATUS_FILE = os.environ.get("STATUS_FILE") or os.path.join(HERE, "status.json")
+FAIL_ALERT_AFTER = 3      # erst nach so vielen Fehlschlägen in Folge Push (kurze Aussetzer ignorieren)
+START_LINK = BASE + "?s=" + urllib.parse.quote("bücherbabys")
 
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 opener.addheaders = [("User-Agent", "Mozilla/5.0 (termin-check)")]
@@ -42,6 +47,9 @@ def fetch_events():
     resp = json.loads(opener.open(BASE + "index.php?option=com_samedi", data=data, timeout=60).read())
     if not resp.get("success"):
         raise RuntimeError(f"API meldet keinen Erfolg: {str(resp)[:300]}")
+    if not resp.get("data"):
+        # Über alle Standorte gibt es sonst immer Termine -> leere Liste ist ein Fehler der Seite
+        raise RuntimeError("API liefert gar keine Termine (an keinem Standort) – Seite gestört?")
     return [
         e for e in resp["data"]
         if e.get("location_id") == LOCATION_ID
@@ -74,32 +82,87 @@ def fmt(e):
     return f"{day} {start:%d.%m.%Y %H:%M} – {e.get('booked_out_text', '').strip()}"
 
 
-def main():
+def load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return default
+
+
+def save_json(path, data):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1, sort_keys=True, ensure_ascii=False)
+        f.write("\n")
+
+
+def is_future(start, now):
+    try:
+        return dt.datetime.fromisoformat(start) > now
+    except (TypeError, ValueError):
+        return False
+
+
+def check():
     events = fetch_events()
     first_run = not os.path.exists(STATE_FILE)
-    seen = {} if first_run else json.load(open(STATE_FILE, encoding="utf-8"))
+    seen = load_json(STATE_FILE, {})
+    # altes Format: {"id": "red"} -> neues Format: {"id": {"status": "red", "start": ...}}
+    seen = {k: (v if isinstance(v, dict) else {"status": v, "start": None}) for k, v in seen.items()}
 
-    current = {e["id"]: e.get("booked_out_class", "") for e in events}
+    current = {str(e["id"]): {"status": e.get("booked_out_class", ""), "start": e["start"]} for e in events}
     print(f"{len(events)} Bücherbabys-Termine in Nippes gefunden, {len(seen)} bekannt.")
 
     if first_run:
         push("Bücherbabys-Wächter aktiv",
-             f"Überwachung läuft. Aktuell {len(events)} Termine in Nippes online.", BASE + "?s=bücherbabys")
+             f"Überwachung läuft. Aktuell {len(events)} Termine in Nippes online.", START_LINK)
     else:
         for e in sorted(events, key=lambda e: e["start"]):
-            old = seen.get(e["id"])
+            old = seen.get(str(e["id"]))
             if old is None:
                 push("Neuer Bücherbabys-Termin!", fmt(e), e.get("link"))
-            elif old == "red" and current[e["id"]] != "red":
+            elif old["status"] == "red" and current[str(e["id"])]["status"] != "red":
                 push("Bücherbabys: Platz frei geworden!", fmt(e), e.get("link"))
 
-    with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(current, f, indent=1, sort_keys=True)
+    # Termine, die nur gerade fehlen (Seite liefert kurz unvollständig), aber noch in der Zukunft
+    # liegen, behalten -> sonst käme beim Wiederauftauchen ein falscher "Neuer Termin"-Alarm.
+    now = dt.datetime.now(dt.timezone.utc)
+    for k, v in seen.items():
+        if k not in current and is_future(v.get("start"), now):
+            print(f"Termin {k} ({v['start']}) fehlt gerade in der Liste – bleibt gemerkt.")
+            current[k] = v
+    save_json(STATE_FILE, current)
+
+
+def main():
+    status = load_json(STATUS_FILE, {})
+    # Lebenszeichen: ändert sich einmal im Monat -> monatlicher Commit, damit GitHub
+    # den geplanten Workflow nicht nach 60 Tagen ohne Aktivität abschaltet.
+    status["lebenszeichen"] = dt.date.today().strftime("%Y-%m")
+    fails = status.get("fehler_in_folge", 0)
+    exit_code = 0
+    try:
+        check()
+        if fails >= FAIL_ALERT_AFTER:
+            push("Bücherbabys-Wächter läuft wieder", f"Nach {fails} Fehlschlägen klappt die Abfrage wieder.",
+                 START_LINK)
+        status["fehler_in_folge"] = 0
+        status.pop("letzter_fehler", None)
+    except Exception as exc:  # Seite kaputt/geändert -> lieber Bescheid geben als still scheitern
+        fails += 1
+        print(f"FEHLER ({fails}. in Folge): {exc}", file=sys.stderr)
+        status["fehler_in_folge"] = fails
+        status["letzter_fehler"] = str(exc)[:300]
+        if fails == FAIL_ALERT_AFTER:
+            exit_code = 1  # nur einmal rot werden -> nur eine Fehler-Mail von GitHub
+            try:
+                push("Bücherbabys-Wächter gestört!",
+                     f"Die Abfrage schlägt seit {fails} Läufen fehl: {str(exc)[:200]}", START_LINK)
+            except Exception as push_exc:
+                print(f"Auch der Fehler-Push ging schief: {push_exc}", file=sys.stderr)
+    save_json(STATUS_FILE, status)
+    sys.exit(exit_code)
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception as exc:  # Seite kaputt/geändert -> lieber Bescheid geben als still scheitern
-        print(f"FEHLER: {exc}", file=sys.stderr)
-        sys.exit(1)
+    main()
