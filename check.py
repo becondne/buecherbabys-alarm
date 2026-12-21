@@ -57,8 +57,9 @@ def fetch_events():
     ]
 
 
-def push(title, message, click=None, priority="urgent", button=None):
-    """button: Beschriftung eines Aktionsknopfs in der Benachrichtigung, der `click` öffnet."""
+def push(title, message, click=None, priority="urgent"):
+    # Keine ntfy-Aktionsknöpfe ("Actions"-Header): Damit stellt die iOS-App gar keinen Push zu
+    # (getestet 21.12.2026). Der Link kommt über "Click" = Antippen der Benachrichtigung.
     print(f"PUSH: {title} | {message}")
     if not NTFY_TOPIC:
         print("  (NTFY_TOPIC nicht gesetzt – nur Ausgabe)")
@@ -72,8 +73,6 @@ def push(title, message, click=None, priority="urgent", button=None):
             "Priority": priority,
             "Tags": "baby,books",
             **({"Click": click} if click else {}),
-            # ntfy-Aktionsknopf: öffnet die Terminseite direkt (Header muss ASCII sein)
-            **({"Actions": f"view, {button}, {click}, clear=true"} if button and click else {}),
         },
     )
     urllib.request.urlopen(req, timeout=30).read()
@@ -123,9 +122,9 @@ def check():
         for e in sorted(events, key=lambda e: e["start"]):
             old = seen.get(str(e["id"]))
             if old is None:
-                push("Neuer Bücherbabys-Termin!", fmt(e), e.get("link"), button="Jetzt anmelden")
+                push("Neuer Bücherbabys-Termin!", fmt(e), e.get("link"))
             elif old["status"] == "red" and current[str(e["id"])]["status"] != "red":
-                push("Bücherbabys: Platz frei geworden!", fmt(e), e.get("link"), button="Jetzt anmelden")
+                push("Bücherbabys: Platz frei geworden!", fmt(e), e.get("link"))
 
     # Termine, die nur gerade fehlen (Seite liefert kurz unvollständig), aber noch in der Zukunft
     # liegen, behalten -> sonst käme beim Wiederauftauchen ein falscher "Neuer Termin"-Alarm.
@@ -137,21 +136,19 @@ def check():
     save_json(STATE_FILE, current)
 
 
-def test_push(with_button=True):
-    """Manuell ausgelöste Testnachricht, um Push und Anmelde-Knopf auf dem Handy auszuprobieren."""
+def test_push():
+    """Manuell ausgelöste Testnachricht, um den Push auf dem Handy auszuprobieren."""
     events = fetch_events()
     e = sorted(events, key=lambda e: e["start"])[0] if events else None
     link = e.get("link") if e else START_LINK
     push("TEST: Neuer Bücherbabys-Termin!",
-         ("Test mit Anmelde-Knopf" if with_button else "Test ohne Knopf")
-         + (f" ({fmt(e)})" if e else "") + ". Bitte nicht anmelden.",
-         link, button="Jetzt anmelden" if with_button else None)
+         "Nur ein Test – antippen öffnet den Termin" + (f" ({fmt(e)})" if e else "") + ". Bitte nicht anmelden.",
+         link)
 
 
 def main():
-    test = os.environ.get("TEST_PUSH", "")
-    if test in ("true", "mit Knopf", "ohne Knopf"):
-        test_push(with_button=(test != "ohne Knopf"))
+    if os.environ.get("TEST_PUSH") == "true":
+        test_push()
         return
     status = load_json(STATUS_FILE, {})
     # Lebenszeichen: ändert sich einmal im Monat -> monatlicher Commit, damit GitHub

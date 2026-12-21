@@ -7,9 +7,8 @@ on:
     inputs:
       test_push:
         description: "Nur Testnachricht schicken (Stand bleibt unverändert)"
-        type: choice
-        options: ["nein", "mit Knopf", "ohne Knopf"]
-        default: "nein"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
