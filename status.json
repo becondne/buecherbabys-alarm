@@ -1,4 +1,5 @@
 {
- "fehler_in_folge": 0,
- "lebenszeichen": "2026-12"
+ "fehler_in_folge": 1,
+ "lebenszeichen": "2026-12",
+ "letzter_fehler": "<urlopen error timed out>"
 }
